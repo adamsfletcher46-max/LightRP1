@@ -1,0 +1,165 @@
+﻿@namespace LightRP
+@using Sandbox
+@using Sandbox.UI
+@using System.Linq
+@inherits PanelComponent
+
+@if (!LightRPMenu.IsLightRPMenuOpen)
+{
+    <root>
+        @if (LightRPGovernmentState.VoteActive)
+        {
+            <div class="mayor-election-toast">
+                <div class="mayor-toast-title">🏛️ Mayor Election (Vote in Governance)</div>
+                <div class="mayor-toast-name">@LightRPGovernmentState.CandidateName</div>
+
+                <div class="mayor-toast-time">@LightRPGovernmentState.SecondsRemaining's remaining</div>
+
+                <div class="mayor-toast-votes">
+                    <span class="yes">YES @LightRPGovernmentState.VotesYes</span>
+                    <span class="no">NO @LightRPGovernmentState.VotesNo</span>
+                </div>
+            </div>
+        }
+
+        <div class="hud-card">
+            <div class="hud-top">
+                <div class="player-block">
+                    <div class="player-name">@GetPlayerName()</div>
+                    <div class="@GetJobClass()">@GetJob()</div>
+                </div>
+
+                <div class="money-pill">@GetMoneyText()</div>
+            </div>
+
+            <div class="health-section">
+                <div class="health-row">
+                    <span class="health-label">Health</span>
+                    <span class="health-value">@GetHealthText()</span>
+                </div>
+
+                <div class="@GetHealthBarClass()"></div>
+            </div>
+        </div>
+    </root>
+}
+
+@code
+{
+    public LightRPData Data { get; set; }
+
+    float CurrentHealth = 100f;
+    float MaxHealth = 100f;
+
+    protected override int BuildHash()
+    {
+        var hash = new HashCode();
+
+        hash.Add(Data?.PlayerName ?? "");
+        hash.Add(Data?.Job ?? "");
+        hash.Add(Data?.Money ?? 0);
+        hash.Add(GetHealthPercent());
+        hash.Add(LightRPMenu.IsLightRPMenuOpen);
+
+        return hash.ToHashCode();
+    }
+
+    protected override void OnUpdate()
+    {
+        var localSteamId = Connection.Local?.SteamId.ToString();
+
+        Data = Scene.GetAllComponents<LightRPData>()
+            .FirstOrDefault(x => x.IsRealPlayer && x.SteamId == localSteamId);
+
+        UpdateHealth();
+
+        StateHasChanged();
+    }
+
+    void UpdateHealth()
+    {
+        var player = Player.FindLocalPlayer();
+
+        if (player == null)
+        {
+            CurrentHealth = 100f;
+            MaxHealth = 100f;
+            return;
+        }
+
+        CurrentHealth = player.Health;
+        MaxHealth = 100f;
+
+        CurrentHealth = CurrentHealth.Clamp(0f, MaxHealth);
+    }
+
+    string GetPlayerName()
+    {
+        if (!string.IsNullOrWhiteSpace(Data?.PlayerName))
+            return Data.PlayerName;
+
+        return Connection.Local?.DisplayName ?? "Player";
+    }
+
+    string GetJob()
+    {
+        return Data?.Job ?? "No Data";
+    }
+
+    string GetMoneyText()
+    {
+        return $"${(Data?.Money ?? 0):n0}";
+    }
+
+    int GetHealthPercent()
+    {
+        if (MaxHealth <= 0f)
+            return 100;
+
+        return (int)MathF.Round((CurrentHealth / MaxHealth) * 100f).Clamp(0, 100);
+    }
+
+    string GetHealthText()
+    {
+        return $"{GetHealthPercent()}%";
+    }
+
+    string GetHealthBarClass()
+    {
+        var percent = GetHealthPercent();
+
+        if (percent >= 95) return "health-bar health-100";
+        if (percent >= 85) return "health-bar health-90";
+        if (percent >= 75) return "health-bar health-80";
+        if (percent >= 65) return "health-bar health-70";
+        if (percent >= 55) return "health-bar health-60";
+        if (percent >= 45) return "health-bar health-50";
+        if (percent >= 35) return "health-bar health-40";
+        if (percent >= 25) return "health-bar health-30";
+        if (percent >= 15) return "health-bar health-20";
+        if (percent > 0) return "health-bar health-10";
+
+        return "health-bar health-0";
+    }
+
+    string GetJobClass()
+    {
+        var job = GetJob();
+
+        return job switch
+        {
+            "Citizen" => "job-name job-colour-citizen",
+            "Medic" => "job-name job-colour-citizen",
+            "Mechanic" => "job-name job-colour-citizen",
+
+            "Gangster" => "job-name job-colour-criminal",
+            "Thief" => "job-name job-colour-criminal",
+
+            "Police" => "job-name job-colour-government",
+            "Police Officer" => "job-name job-colour-government",
+            "Mayor" => "job-name job-colour-government",
+
+            _ => "job-name job-colour-citizen"
+        };
+    }
+}
